@@ -1,5 +1,13 @@
 # Release Notes for Cast
 
+## Unreleased
+
+### Changed
+- Cast's preferences now all sit under Craft's **Theme** field: **Light Appearance**, **Dark Appearance**, **Primary Button Colour** and **Increase contrast**, which used to be on the **Accessibility** tab. Craft 6.0.0-beta.3 rebuilt its preferences page, and gives plugins no way to place fields anywhere else on it.
+
+### Fixed
+- On Craft 6.0.0-beta.3, there was a larger gap between **Theme** and Cast's fields than between other fields.
+
 ## 2.0.0-beta.4 - 2026-11-16
 
 ### Added

@@ -27,9 +27,9 @@ If Composer refuses, your project's `minimum-stability` is `stable`. Set it to `
 
 Each user picks their own in **Account → Preferences**:
 
-- **Light Appearance** and **Dark Appearance** sit beside Craft's own **Theme** field. Only the ones Craft's Theme can use are shown: one for Light or Dark, both for System.
-- **Primary Button Colour** sits beside them, and applies in either mode.
-- **Increase contrast** is under **Accessibility**, with the rest of the display settings.
+- **Light Appearance** and **Dark Appearance** sit under Craft's own **Theme** field. Only the ones Craft's Theme can use are shown: one for Light or Dark, both for System.
+- **Primary Button Colour** comes next, and applies in either mode.
+- **Increase contrast** follows them, on the same tab.
 
 They're in Craft's command palette too: search for **appearance** or **theme** to list them, or go straight to one with **dark appearance**, **teal** or **contrast**. Choosing one repaints at once and saves, without a reload. The palette offers the appearances Craft's Theme can show, and the contrast switch.
 

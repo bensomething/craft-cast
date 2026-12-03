@@ -1,9 +1,13 @@
 // Runs `resources/js/preferences.js` against a stand-in for Craft 6's preferences page.
 //
-// The page is the parts of `resources/js/pages/users/Preferences.vue` the script reaches
-// for: the General field group holding the Theme radios, the hook's container under it,
-// and the Accessibility field group led by Display Settings. The fragment mirrors what
-// `_prefs.twig` renders. If either drifts, update it here alongside.
+// The page is what Craft's UI nodes render for it (`UserPreferencesViewModel`, through
+// `TabNode.vue`, `FieldNode.vue`, `ChoiceControl.vue` and `TemplateContentNode.vue`), as
+// far as the script reaches: the General tab's field group with the Theme field and the
+// box holding the hook's output. The fragment mirrors what `_prefs.twig` renders. If
+// either drifts, update it here alongside.
+//
+// Craft's elements get no `name` attribute here, as in the browser: Vue sets it as a
+// property, which they don't reflect. The native radios do carry it.
 
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
@@ -34,31 +38,31 @@ function fragment({light = 'inherit', dark = 'inherit', contrast = false, canCho
     </craft-field-group>`;
 }
 
-function page({theme = 'system', withTheme = true, withDisplay = true, buttonDefault = '', canChoose = true} = {}) {
+function page({
+  theme = 'system',
+  withTheme = true,
+  buttonDefault = '',
+  canChoose = true,
+  mounted = true,
+} = {}) {
   const radios = ['light', 'dark', 'system']
-    .map((v) => `<input type="radio" name="theme" value="${v}" ${v === theme ? 'checked' : ''}>`)
+    .map((v) => `<div><craft-radio><input slot="input" type="radio" name="theme" value="${v}" ${v === theme ? 'checked' : ''}></craft-radio></div>`)
     .join('');
+
+  const general = () => `
+    <craft-field-group id="general">
+      <craft-field id="ui-timeZone"><craft-combobox slot="input"></craft-combobox></craft-field>
+      ${
+        withTheme
+          ? `<craft-field id="ui-theme"><craft-radio-group slot="input" appearance="buttons">${radios}</craft-radio-group></craft-field>`
+          : ''
+      }
+      <div id="hook" class="width-100" data-ui-node="prefs-hook">${fragment({canChoose})}</div>
+    </craft-field-group>`;
 
   const dom = new JSDOM(
     `<!doctype html><html><body>
-      <section id="preferences-general">
-        <craft-field-group id="general">
-          <craft-select id="time-zone"></craft-select>
-          ${withTheme ? `<craft-radio-group name="theme">${radios}</craft-radio-group>` : ''}
-        </craft-field-group>
-        <div id="hook">${fragment({canChoose})}</div>
-      </section>
-      <section id="preferences-accessibility">
-        <craft-field-group id="accessibility">
-          ${
-            // The script places the switch after the group's first checkbox select, which
-            // is Display Settings. Without it, Craft's markup has changed, so neither is here.
-            withDisplay
-              ? '<craft-checkbox-select id="display"></craft-checkbox-select><craft-checkbox-select id="general-settings"></craft-checkbox-select>'
-              : '<craft-select id="notification-duration"></craft-select>'
-          }
-        </craft-field-group>
-      </section>
+      <section id="ui-tab-general" data-ui-tab="general">${mounted ? general() : ''}</section>
     </body></html>`,
     {runScripts: 'outside-only'}
   );
@@ -90,9 +94,14 @@ function page({theme = 'system', withTheme = true, withDisplay = true, buttonDef
     run();
   };
 
+  // Vue mounting the page after the script has run.
+  const mount = () => {
+    window.document.getElementById('ui-tab-general').innerHTML = general();
+  };
+
   run();
 
-  return {window, document: window.document, html: window.document.documentElement, saves, rerender};
+  return {window, document: window.document, html: window.document.documentElement, saves, rerender, mount};
 }
 
 function change(window, el, value) {
@@ -107,34 +116,27 @@ function change(window, el, value) {
 
 const ids = (nodes) => Array.from(nodes, (n) => n.id || n.getAttribute('data-cast-field') || n.localName);
 
-test('places the appearances after Theme and the switch after Display Settings', () => {
+test('leaves every field where Craft renders the hook, under Theme', () => {
   const {document} = page();
 
-  assert.deepEqual(ids(document.getElementById('general').children), ['time-zone', 'craft-radio-group', 'light', 'dark', 'cast-button']);
-  assert.deepEqual(ids(document.getElementById('accessibility').children), [
-    'display',
-    'cast-contrast-field',
-    'general-settings',
-  ]);
-  assert.equal(document.getElementById('cast-prefs').style.display, 'none');
+  assert.deepEqual(ids(document.getElementById('general').children), ['ui-timeZone', 'ui-theme', 'hook']);
+  assert.deepEqual(ids(document.getElementById('cast-prefs').children), ['light', 'dark', 'cast-button', 'cast-contrast-field']);
+  assert.equal(document.getElementById('ui-theme').className, '', "Craft's field is left alone");
 });
 
-test('shows both appearances under System, all in quarters', () => {
+test('shows both appearances under System', () => {
   const {document} = page({theme: 'system'});
-  const theme = document.querySelector('craft-radio-group');
 
-  for (const el of [theme, ...document.querySelectorAll('[data-cast-field]')]) {
+  for (const el of document.querySelectorAll('[data-cast-field]')) {
     assert.equal(el.style.display, '');
-    assert.ok(el.classList.contains('width-25'));
   }
 });
 
-test('shows only the appearance Theme can use, keeping quarters', () => {
+test('shows only the appearance Theme can use', () => {
   const {document} = page({theme: 'dark'});
 
   assert.equal(document.querySelector('[data-cast-field="light"]').style.display, 'none');
   assert.equal(document.querySelector('[data-cast-field="dark"]').style.display, '');
-  assert.ok(document.querySelector('craft-radio-group').classList.contains('width-25'));
   assert.equal(document.getElementById('cast-button').style.display, '', 'the button colour applies in either mode');
 });
 
@@ -185,7 +187,7 @@ test('the contrast switch repaints and saves', () => {
   assert.deepEqual(saves.at(-1).body, {highContrast: false});
 });
 
-test('a re-render replaces what the last one moved rather than adding to it', () => {
+test('a re-render leaves one copy of each field', () => {
   const {document, rerender} = page();
 
   rerender();
@@ -193,7 +195,6 @@ test('a re-render replaces what the last one moved rather than adding to it', ()
 
   assert.equal(document.querySelectorAll('[data-cast-field="dark"]').length, 1);
   assert.equal(document.querySelectorAll('#cast-contrast-field').length, 1);
-  assert.deepEqual(ids(document.getElementById('general').children), ['time-zone', 'craft-radio-group', 'light', 'dark', 'cast-button']);
 });
 
 test("a re-render's fields are the ones that respond", () => {
@@ -219,17 +220,11 @@ test('running twice on the same render binds once', () => {
   assert.equal(saves.length, 1);
 });
 
-test("without Craft's fields to join, everything stays in Cast's group at full width", () => {
-  const {document} = page({withTheme: false, withDisplay: false});
-  const group = document.getElementById('cast-prefs');
+test("without Craft's Theme radios, the appearances keep the saved Theme's", () => {
+  const {document} = page({withTheme: false, theme: 'light'});
 
-  assert.deepEqual(ids(group.children), ['light', 'dark', 'cast-button', 'cast-contrast-field']);
-  assert.equal(group.style.display, '');
-
-  for (const field of group.querySelectorAll('[data-cast-field]')) {
-    assert.equal(field.style.display, '');
-    assert.equal(field.className, '');
-  }
+  assert.equal(document.querySelector('[data-cast-field="light"]').style.display, '');
+  assert.equal(document.querySelector('[data-cast-field="dark"]').style.display, 'none');
 });
 
 test('a button colour repaints and saves', () => {
@@ -292,15 +287,51 @@ test('Craft Red as the site default is followed, not pinned', () => {
   assert.deepEqual(saves.at(-1).body, {buttonColor: 'inherit'});
 });
 
-test("with only the contrast switch, Theme keeps its width and the switch still saves", () => {
+test('with only the contrast switch, it still saves', () => {
   const {window, document, html, saves} = page({canChoose: false});
-  const theme = document.querySelector('craft-radio-group');
 
-  assert.deepEqual(ids(document.getElementById('general').children), ['time-zone', 'craft-radio-group']);
-  assert.equal(theme.className, '');
-  assert.deepEqual(ids(document.getElementById('accessibility').children), ['display', 'cast-contrast-field', 'general-settings']);
+  assert.deepEqual(ids(document.getElementById('cast-prefs').children), ['cast-contrast-field']);
 
   change(window, document.getElementById('cast-contrast'), true);
   assert.equal(html.dataset.castContrast, 'more');
   assert.deepEqual(saves.at(-1).body, {highContrast: true});
+});
+
+// MutationObserver callbacks run as microtasks.
+const settle = () => new Promise((resolve) => setTimeout(resolve, 0));
+
+test('waits for Craft to mount the page, then binds the fields', async () => {
+  const {document, saves, window, html, mount} = page({mounted: false});
+
+  assert.equal(document.getElementById('cast-prefs'), null);
+
+  mount();
+  await settle();
+
+  change(window, document.getElementById('cast-dark'), 'stone');
+  assert.equal(html.dataset.castDark, 'stone');
+  assert.equal(saves.length, 1);
+});
+
+test("a fresh render from Craft is bound without the script being called again", async () => {
+  const {window, document, html, saves} = page();
+
+  document.getElementById('hook').innerHTML = fragment({dark: 'stone'});
+  await settle();
+
+  assert.equal(document.querySelectorAll('[data-cast-field="dark"]').length, 1);
+  change(window, document.getElementById('cast-dark'), 'dim');
+  assert.equal(html.dataset.castDark, 'dim');
+  assert.deepEqual(saves.at(-1).body, {dark: 'dim'});
+});
+
+test('stops watching once the page has gone', async () => {
+  const {window, document} = page();
+
+  assert.ok(window.CastPreferencesObserver);
+
+  document.body.innerHTML = '<main></main>';
+  await settle();
+
+  assert.equal(window.CastPreferencesObserver, null);
 });

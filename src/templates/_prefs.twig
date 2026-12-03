@@ -1,6 +1,7 @@
 {# Rendered through the `cp.users.edit.prefs` hook, which Craft 6 places directly under
-   its own Theme field. Craft's field picks light or dark; these pick what each looks like.
-   The contrast switch is moved to Accessibility by the script below.
+   its own Theme field, on the General tab. Craft's field picks light or dark; these pick
+   what each looks like. They stay here: Craft gives plugins no way to place fields
+   anywhere else on the page.
 
    The page's own form never posts these, so each control saves itself on change.
 
@@ -22,9 +23,8 @@
 {# @var buttonDefault string The site's default colour, or empty for Craft's. #}
 {# @var buttonHandles array Picker values that aren't colour names, to the names stored. #}
 
-{# A group of its own, after Craft's. The section spaces groups 12px apart and a group's
-   fields 24px, so the difference goes on top to sit these at the field spacing. #}
-<craft-field-group id="cast-prefs" style="margin-block-start: calc(var(--c-spacing) * 3)">
+{# A group of its own, inside Craft's, in the box Craft renders the hook's output in. #}
+<craft-field-group id="cast-prefs">
     {% if canChoose %}
     {% for field in [
         { scheme: 'light', label: 'Light Appearance' | t('cast'), options: lightOptions, value: lightValue },

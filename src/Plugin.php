@@ -108,9 +108,8 @@ class Plugin extends BasePlugin
 
     /**
      * The site-wide defaults behind each user's own choices. Laid out like the fields
-     * they're defaults for: the two appearances and the button colour on one row, as
-     * they sit beside Theme in each user's preferences, under one heading saying who
-     * they're for rather than each field repeating it.
+     * they're defaults for: the two appearances and the button colour on one row, under
+     * one heading saying who they're for rather than each field repeating it.
      *
      * A setting `config/craft/cast.php` sets is read-only here, with a warning naming
      * the file: Craft applies the file over the saved value, and leaves that key alone
@@ -253,7 +252,7 @@ class Plugin extends BasePlugin
     }
 
     /**
-     * The appearance and button colour fields beside Craft's Theme field, and the contrast switch.
+     * The appearance and button colour fields under Craft's Theme field, and the contrast switch.
      *
      * With Let Users Choose off, only the switch: contrast is an accessibility need
      * rather than a look, so it isn't the admin's to lock.

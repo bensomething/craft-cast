@@ -15,7 +15,7 @@ So the 1.x picker of one theme, with Auto as a pair, is now:
 | **Auto** and its light/dark pair | Craft's **Theme** set to System, plus both appearances |
 | **Dark** | Craft's own dark |
 | **Stone Dark** | **Stone** as the dark appearance |
-| **High Contrast**, **High Contrast Dark** | The **Increase contrast** switch under **Preferences → Accessibility**, in either mode |
+| **High Contrast**, **High Contrast Dark** | The **Increase contrast** switch under **Theme** in **Preferences**, in either mode |
 | **Button colour** (site-wide) | **Primary Button Colour** per user, with a site default |
 
 ## Requirements

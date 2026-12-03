@@ -19,18 +19,29 @@
  *   colour names (Craft Red's hex), to the names Cast stores.
  */
 function CastPreferences(config) {
-  // Craft re-renders this fragment as the page updates, and runs this again each time,
-  // so it has to be safe to repeat. Bind to the newest copy, once.
-  var roots = document.querySelectorAll('#cast-prefs');
-  var root = roots[roots.length - 1];
-
-  if (!root || root.hasAttribute('data-cast-ready')) {
-    return;
+  // Craft's preferences page is UI nodes Vue renders after the document loads, which
+  // can be after this runs. So rather than look once, this watches the page until
+  // Cast's fragment is there, and keeps watching while the page is open, as Craft may
+  // render it afresh; it stops once that's gone. One watcher for the page, swapped for
+  // this call's, so repeated calls don't stack them.
+  //
+  // The fields stay where Craft's hook renders them, under Theme. Craft gives plugins
+  // no way to place them anywhere else, and moving them within markup Vue owns broke
+  // when Craft rebuilt the page.
+  if (window.CastPreferencesObserver) {
+    window.CastPreferencesObserver.disconnect();
+    window.CastPreferencesObserver = null;
   }
 
-  root.setAttribute('data-cast-ready', '');
-
   var dataset = document.documentElement.dataset;
+
+  // Every theme's stylesheet is already on the page, so each change repaints at once.
+  var keys = {light: 'castLight', dark: 'castDark'};
+
+  // The colour Craft's own primary buttons are, as the picker names it.
+  var craftButton = 'blue';
+
+  var seen = false;
 
   function save(body, what) {
     window
@@ -54,167 +65,132 @@ function CastPreferences(config) {
       });
   }
 
-  // Every theme's stylesheet is already on the page, so each change repaints at once.
-  var keys = {light: 'castLight', dark: 'castDark'};
+  function bind(root) {
+    root.setAttribute('data-cast-ready', '');
 
-  // The colour Craft's own primary buttons are, as the picker names it.
-  var craftButton = 'blue';
+    var fields = Array.prototype.slice.call(root.querySelectorAll('[data-cast-field]'));
+    var contrast = root.querySelector('#cast-contrast');
 
-  // Fields moved out of the fragment are beyond Craft's cleanup of an old render, so
-  // whatever an earlier render moved goes before this one moves its own.
-  document.querySelectorAll('[data-cast-moved]').forEach(function (old) {
-    old.remove();
-  });
+    // Shows the appearances Theme's value can use: both for System, one for Light or
+    // Dark. The button colour applies in either mode, so it always shows.
+    function layout(theme) {
+      fields.forEach(function (field) {
+        var scheme = field.getAttribute('data-cast-field');
+        var visible = !(scheme in keys) || theme === 'system' || theme === scheme;
 
-  function move(field, after) {
-    field.setAttribute('data-cast-moved', '');
-    after.parentNode.insertBefore(field, after.nextSibling);
-  }
-
-  // Held from here on: once moved, they're no longer inside `root`.
-  var fields = Array.prototype.slice.call(root.querySelectorAll('[data-cast-field]'));
-  var contrastField = root.querySelector('#cast-contrast-field');
-  var contrast = root.querySelector('#cast-contrast');
-  var widths = ['width-25', 'width-33', 'width-50', 'width-66', 'width-75'];
-
-  // The appearances and button colour share a row with Craft's Theme field, in its own
-  // group. Craft gives plugins no hook there; this places them after it. If Craft's
-  // markup changes, they stay in Cast's group below, costing the layout and not them.
-  var themeField = document.querySelector('craft-field-group > craft-radio-group[name="theme"]');
-
-  if (themeField) {
-    fields
-      .slice()
-      .reverse()
-      .forEach(function (field) {
-        move(field, themeField);
+        field.style.display = visible ? '' : 'none';
       });
-  }
-
-  // Shows the appearances Theme's value can use (both for System, one for Light or
-  // Dark) and always the button colour, each a quarter of Theme's row. The group stacks
-  // them again when narrow.
-  function layout(theme) {
-    var shown = fields.filter(function (field) {
-      var scheme = field.getAttribute('data-cast-field');
-      var visible = !(scheme in keys) || theme === 'system' || theme === scheme;
-
-      field.style.display = visible ? '' : 'none';
-
-      return visible;
-    });
-
-    // Without Craft's field to share a row with, each keeps a full one. With nothing
-    // beside it (only the contrast switch rendered), Theme keeps its own width.
-    if (!themeField || !fields.length) {
-      return;
     }
 
-    // Always quarters, so Theme holds its width as the appearances come and go.
-    [themeField].concat(shown).forEach(function (el) {
-      el.classList.remove.apply(el.classList, widths);
-      el.classList.add('width-25');
-    });
-  }
+    // Craft's Theme radios are native inputs named `theme`. If Craft's markup changes,
+    // the appearances keep what the server rendered for the saved Theme.
+    var checked = document.querySelector('input[name="theme"][type="radio"]:checked');
+    layout(checked ? checked.value : config.craftTheme);
 
-  var checked = document.querySelector('input[name="theme"][type="radio"]:checked');
-  layout(checked ? checked.value : config.craftTheme);
-
-  // Follow Craft's Theme field as it changes, before it's saved. Delegated from the
-  // document, as Vue owns those radios and may replace them. One listener for the page,
-  // swapped for this render's, so re-renders don't stack them.
-  if (window.CastThemeListener) {
-    document.removeEventListener('change', window.CastThemeListener);
-  }
-
-  window.CastThemeListener = function (event) {
-    var input = event.target;
-
-    if (input && input.name === 'theme' && input.type === 'radio' && input.checked) {
-      layout(input.value);
-    }
-  };
-
-  document.addEventListener('change', window.CastThemeListener);
-
-  fields.forEach(function (field) {
-    var select = field.querySelector('select[data-cast-scheme]');
-
-    if (!select) {
-      return;
+    // Follow Craft's Theme field as it changes, before it's saved. Delegated from the
+    // document, as Vue owns those radios and may replace them. One listener for the
+    // page, swapped for this render's, so re-renders don't stack them.
+    if (window.CastThemeListener) {
+      document.removeEventListener('change', window.CastThemeListener);
     }
 
-    select.addEventListener('change', function () {
-      var scheme = select.getAttribute('data-cast-scheme');
-      var handle = select.value === 'inherit' ? config.defaults[scheme] : select.value;
+    window.CastThemeListener = function (event) {
+      var input = event.target;
 
-      if (handle) {
-        dataset[keys[scheme]] = handle;
-      } else {
-        delete dataset[keys[scheme]];
+      if (input && input.name === 'theme' && input.type === 'radio' && input.checked) {
+        layout(input.value);
       }
+    };
 
-      var body = {};
-      body[scheme] = select.value;
-      save(body, scheme + ' appearance');
-    });
-  });
+    document.addEventListener('change', window.CastThemeListener);
 
-  // The picker shows each colour once. Craft's own blue stores as Craft's own, and the
-  // site default's colour stores as following the site default, so a user can hand
-  // control back without a row for it.
-  var button = fields.filter(function (field) {
-    return field.getAttribute('data-cast-field') === 'button';
-  })[0];
+    fields.forEach(function (field) {
+      var select = field.querySelector('select[data-cast-scheme]');
 
-  if (button) {
-    button.addEventListener('change', function () {
-      var color = (config.buttonHandles || {})[button.value] || button.value;
-
-      if (!color) {
+      if (!select) {
         return;
       }
 
-      var applied = color === craftButton ? '' : color;
-      var stored = color === (config.buttonDefault || craftButton) ? 'inherit' : applied;
+      select.addEventListener('change', function () {
+        var scheme = select.getAttribute('data-cast-scheme');
+        var handle = select.value === 'inherit' ? config.defaults[scheme] : select.value;
 
-      if (applied) {
-        dataset.castButton = applied;
-      } else {
-        delete dataset.castButton;
-      }
+        if (handle) {
+          dataset[keys[scheme]] = handle;
+        } else {
+          delete dataset[keys[scheme]];
+        }
 
-      save({buttonColor: stored}, 'button colour');
+        var body = {};
+        body[scheme] = select.value;
+        save(body, scheme + ' appearance');
+      });
     });
+
+    // The picker shows each colour once. Craft's own blue stores as Craft's own, and the
+    // site default's colour stores as following the site default, so a user can hand
+    // control back without a row for it.
+    var button = fields.filter(function (field) {
+      return field.getAttribute('data-cast-field') === 'button';
+    })[0];
+
+    if (button) {
+      button.addEventListener('change', function () {
+        var color = (config.buttonHandles || {})[button.value] || button.value;
+
+        if (!color) {
+          return;
+        }
+
+        var applied = color === craftButton ? '' : color;
+        var stored = color === (config.buttonDefault || craftButton) ? 'inherit' : applied;
+
+        if (applied) {
+          dataset.castButton = applied;
+        } else {
+          delete dataset.castButton;
+        }
+
+        save({buttonColor: stored}, 'button colour');
+      });
+    }
+
+    if (contrast) {
+      contrast.addEventListener('change', function () {
+        if (contrast.checked) {
+          dataset.castContrast = 'more';
+        } else {
+          delete dataset.castContrast;
+        }
+
+        save({highContrast: contrast.checked}, 'contrast setting');
+      });
+    }
   }
 
-  if (contrast) {
-    contrast.addEventListener('change', function () {
-      if (contrast.checked) {
-        dataset.castContrast = 'more';
-      } else {
-        delete dataset.castContrast;
-      }
+  function update() {
+    // Bind to the newest copy of the fragment, once.
+    var roots = document.querySelectorAll('#cast-prefs');
+    var root = roots[roots.length - 1];
 
-      save({highContrast: contrast.checked}, 'contrast setting');
-    });
+    if (root && !root.hasAttribute('data-cast-ready')) {
+      seen = true;
+      bind(root);
+    }
+
+    // Gone from the page: nothing more to watch for.
+    if (seen && !roots.length && observer) {
+      observer.disconnect();
+      window.CastPreferencesObserver = null;
+    }
   }
 
-  // Craft gives plugins no hook on the Accessibility tab, so the switch moves there,
-  // straight after Display Settings. It's placed beside Craft's own fields rather than
-  // inside one, which Vue re-renders. If Craft's markup changes, it stays put under
-  // Appearance, costing the position and not the setting.
-  var display = document.querySelector(
-    '#preferences-accessibility craft-field-group > craft-checkbox-select'
-  );
+  var observer = window.MutationObserver ? new window.MutationObserver(update) : null;
 
-  if (display && contrastField) {
-    move(contrastField, display);
+  if (observer) {
+    observer.observe(document.documentElement, {childList: true, subtree: true});
+    window.CastPreferencesObserver = observer;
   }
 
-  // With everything placed in Craft's groups, Cast's own is empty; don't let it leave a
-  // gap at the end of the section.
-  if (!root.children.length) {
-    root.style.display = 'none';
-  }
+  update();
 }
